@@ -8,3 +8,8 @@ uvicorn==0.55.0
 python-multipart==0.0.34
 faster-whisper==1.2.1
 numpy==2.5.5
+# yt-dlp: downloads YouTube links pasted into the app (the paste-a-link
+# form). Pinned to the version tested in the venv (2 Dec 2026); the pip
+# package puts a `yt-dlp` binary on PATH, which clip.py and app.py find
+# with shutil.which().
+yt-dlp==2026.11.23
