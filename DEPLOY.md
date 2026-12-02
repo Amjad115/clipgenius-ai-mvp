@@ -1,5 +1,11 @@
 # Deploy ClipGenius AI MVP to Render (free tier) — exact steps
 
+> **2 Dec 2026 — Render now asks for a card:** the live Render flow
+> demanded a credit card at deploy time (temporary $1 authorisation) even
+> for the $0 Free plan, so this route is BLOCKED unless a card is added.
+> The no-card route is now **SnapDeploy — see [SNAPDEPLOY.md](SNAPDEPLOY.md)**.
+> Everything below is kept for reference in case a card is ever added.
+
 $0. No card. No paid services. Do NOT skip the verify step.
 
 ## What is already done (2 Dec 2026)
@@ -42,7 +48,10 @@ token as the password (GitHub no longer accepts account passwords for push).
 
 - Go to https://render.com → Sign up (use "GitHub" sign-in — easiest, since
   the repo is on GitHub — or email).
-- The free tier asks for NO credit card. Do not enter card details anywhere.
+- ⚠️ **Correction 2 Dec 2026:** Render's guides say the free tier needs no
+  card, but the live flow demanded one at deploy time (temporary $1
+  authorisation) — that is why this route is blocked. If you ever add a
+  card, it is your decision only; the plan itself stays $0/month.
 
 ## Step 3 — Create the web service
 
