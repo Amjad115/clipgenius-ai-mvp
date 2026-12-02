@@ -99,5 +99,3 @@ sets itself.
 - Clips are 720×1280 vertical, 15–60 s, as the engine makes them.
 - Files are kept until you delete them (Delete button on a job's page).
 - The app stops when this machine sleeps or the tunnel stops.
-<!-- Redeploy trigger (2 Dec 2026): rebuild the SnapDeploy image so yt-dlp from requirements.txt is installed. -->
-
