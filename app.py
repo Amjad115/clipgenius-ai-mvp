@@ -50,6 +50,16 @@ if ON_RENDER:
     # Free tier: 512 MB RAM / 0.1 CPU. Transcription is the RAM/CPU hog,
     # so hosted runs cap uploads at 10 minutes. Local runs keep 60 min.
     MAX_DURATION_S = 600
+# Generic override for any small host: set MAX_DURATION_MINUTES in the
+# deploy form's environment variables. SnapDeploy sets no host marker
+# like RENDER, so on SnapDeploy this var is REQUIRED — set it to 10
+# (512 MB RAM / 0.25 CPU). It wins over the Render default above.
+_max_min = os.environ.get("MAX_DURATION_MINUTES")
+if _max_min:
+    try:
+        MAX_DURATION_S = max(60, int(_max_min) * 60)
+    except ValueError:
+        pass
 MIN_DURATION_S = 10
 ALLOWED_EXT = {".mp4", ".mov", ".webm"}
 
@@ -681,8 +691,9 @@ def delete_job(job_id: str):
 
 
 if __name__ == "__main__":
-    # Lets the app run directly: `python app.py`. Render sets $PORT;
-    # locally it defaults to 8765. Always binds 0.0.0.0 (required in Docker).
+    # Lets the app run directly: `python app.py`. Render and SnapDeploy
+    # both set $PORT; locally it defaults to 8765. Always binds 0.0.0.0
+    # (required in Docker).
     import uvicorn
     port = int(os.environ.get("PORT", "8765"))
     uvicorn.run(app, host="0.0.0.0", port=port)
