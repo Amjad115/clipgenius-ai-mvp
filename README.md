@@ -73,16 +73,22 @@ so share it only with people you trust.
 To open it on his phone, the phone must reach this machine's network, or
 the tunnel above must run somewhere unfiltered.
 
-## Deploy to Render (free) — see DEPLOY.md
+## Deploy to Render (free) — see DEPLOY.md — and SnapDeploy (free, no card) — see SNAPDEPLOY.md
 
-The folder is Render-ready (`requirements.txt`, `Dockerfile`, `render.yaml`,
-`.gitignore`, `.dockerignore`). Exact steps — GitHub push, free Render
-account (no card), deploy, verify — are in [DEPLOY.md](DEPLOY.md).
-`clip.py` in this folder is a verbatim copy of
-`~/workspace/your_files/video-clipper-system/clip.py` (needed because the
-Docker build context is this folder); if the engine changes, re-copy it.
-On Render the app caps uploads at 10 minutes (512 MB RAM / 0.1 CPU);
-locally the cap stays 60 minutes.
+The folder is deploy-ready (`requirements.txt`, `Dockerfile`,
+`.gitignore`, `.dockerignore`). **Use SnapDeploy first:** Render's live
+flow demanded a credit card at deploy time (2 Dec 2026), so Render is
+blocked unless a card is added; SnapDeploy's free tier needs no card.
+Exact steps — GitHub push, free account, deploy, verify — are in
+[SNAPDEPLOY.md](SNAPDEPLOY.md) (SnapDeploy) and [DEPLOY.md](DEPLOY.md)
+(Render, kept for reference). `clip.py` in this folder is a verbatim copy
+of `~/workspace/your_files/video-clipper-system/clip.py` (needed because
+the Docker build context is this folder); if the engine changes, re-copy
+it. On either host the app caps uploads at 10 minutes (512 MB RAM);
+locally the cap stays 60 minutes. On SnapDeploy the 10-minute cap comes
+from the `MAX_DURATION_MINUTES=10` env var set in the deploy form (see
+SNAPDEPLOY.md); on Render it comes from the `RENDER` env var the platform
+sets itself.
 
 ## Limits (honest)
 
