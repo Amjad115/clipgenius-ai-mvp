@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: clipgenius-ai-mvp
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /
+    envVars:
+      - key: PYTHONUNBUFFERED
+        value: "1"
+    # Render sets RENDER=true automatically on every service — app.py
+    # detects it and caps uploads at 10 minutes on the free tier.
+    # Render also sets $PORT automatically; the app reads it.
