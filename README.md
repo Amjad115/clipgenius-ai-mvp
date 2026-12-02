@@ -16,7 +16,7 @@ Stop with Ctrl+C.
 
 ## How it works
 
-1. Upload a video you own (MP4/MOV/WebM, max 500 MB, max 60 min) — or paste a YouTube link to one (a finished video or Short, not a live stream); the app downloads it first, then clips it the same way.
+1. Upload a video you own (MP4/MOV/WebM, max 500 MB, max 60 min).
 2. Choose clip count (1–5), length (15/30/60 s), optional keywords or exact
    time ranges.
 3. The app runs the real `clip.py` engine as a subprocess (venv python,
@@ -35,6 +35,7 @@ Stop with Ctrl+C.
   state; `output/` holds the engine's clips, thumbnails, transcript and
   submission sheets.
 - `run.sh` — start script (uvicorn on port 8765).
+
 ## Public access (phone)
 
 **Status 2 Dec 2026: NO public URL — the free Cloudflare quick tunnel is

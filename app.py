@@ -20,7 +20,6 @@ import html
 import json
 import os
 import re
-import shutil
 import signal
 import subprocess
 import sys
@@ -28,7 +27,6 @@ import threading
 import time
 import uuid
 from pathlib import Path
-from urllib.parse import urlparse
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
@@ -64,61 +62,6 @@ if _max_min:
         pass
 MIN_DURATION_S = 10
 ALLOWED_EXT = {".mp4", ".mov", ".webm"}
-
-
-def find_yt_dlp():
-    """yt-dlp binary: pip install on PATH (container) or the venv (local)."""
-    for cand in (shutil.which("yt-dlp"),
-                 os.path.expanduser("~/workspace/.venv-yt-dlp/bin/yt-dlp")):
-        if cand and os.path.isfile(cand) and os.access(cand, os.X_OK):
-            return cand
-    return "yt-dlp"
-
-
-YT_DLP = find_yt_dlp()
-
-YOUTUBE_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com",
-                 "youtu.be", "youtube-nocookie.com", "www.youtube-nocookie.com"}
-
-
-def youtube_video_info(url):
-    """Fetch (title, duration_seconds) for a YouTube link. Raises ValueError."""
-    proc = subprocess.run(
-        [YT_DLP, "--no-check-certificates", "--no-playlist",
-         "--extractor-args", "youtube:player_client=android",
-         "--dump-single-json", "--no-download", url],
-        capture_output=True, text=True, timeout=90)
-    if proc.returncode != 0 or not proc.stdout.strip():
-        raise ValueError("Could not read that link — it may be private, removed, or not a YouTube video.")
-    try:
-        data = json.loads(proc.stdout)
-    except json.JSONDecodeError:
-        raise ValueError("Could not read that link — YouTube did not return video details.")
-    if data.get("is_live"):
-        raise ValueError("That link is a live stream, which cannot be clipped this way — paste the finished recording instead.")
-    duration = data.get("duration")
-    if duration is None:
-        raise ValueError("Could not read that video's length — try the finished recording link.")
-    return (data.get("title") or "YouTube video"), float(duration)
-
-
-def download_video(url, dest_dir):
-    """Download best ≤720p video to dest_dir/source.<ext>. Returns the path. Raises ValueError."""
-    dest_dir.mkdir(parents=True, exist_ok=True)
-    tmpl = str(dest_dir / "source.%(ext)s")
-    proc = subprocess.run(
-        [YT_DLP, "--no-check-certificates", "--no-playlist",
-         "--extractor-args", "youtube:player_client=android",
-         "-f", "bv*[height<=720][ext=mp4]+ba[ext=m4a]/b[height<=720][ext=mp4]/b[height<=720]",
-         "--merge-output-format", "mp4",
-         "-o", tmpl, url],
-        capture_output=True, text=True, timeout=600)
-    if proc.returncode != 0:
-        raise ValueError("Download failed — the video may be unavailable, or YouTube blocked the download. Try uploading the file instead.")
-    for name in sorted(os.listdir(dest_dir)):
-        if name.startswith("source."):
-            return dest_dir / name
-    raise ValueError("Download finished but no video file was found.")
 
 JOBS_DIR.mkdir(exist_ok=True)
 
@@ -219,6 +162,8 @@ def stage_from_line(line):
     if line.startswith("Done."):
         return "finishing"
     return None
+
+
 # ---------------------------------------------------------------- worker
 
 def run_job(job_id):
@@ -228,65 +173,8 @@ def run_job(job_id):
         return
     jdir = job_dir(job_id)
     outdir = jdir / "output"
-    settings = job["settings"]
-
-    if job.get("source_url") and not job.get("source_name"):
-        # Link job: download the video first, then clip it like an upload.
-        job["status"] = "processing"
-        job["stage"] = "downloading"
-        job["started_at"] = time.time()
-        save_job(job)
-        try:
-            path = download_video(job["source_url"], jdir)
-        except ValueError as exc:
-            job["status"] = "failed"
-            job["stage"] = "failed"
-            job["error"] = str(exc)
-            job["finished_at"] = time.time()
-            save_job(job)
-            return
-        except subprocess.TimeoutExpired:
-            job["status"] = "failed"
-            job["stage"] = "failed"
-            job["error"] = "Download timed out — try a shorter video, or upload the file instead."
-            job["finished_at"] = time.time()
-            save_job(job)
-            return
-        job["source_name"] = path.name
-        job["size_mb"] = round(path.stat().st_size / 1024 / 1024, 1)
-        job["log"].append(f"Downloaded {path.name} ({job['size_mb']} MB).")
-        try:
-            duration, width, height, has_audio = ffprobe_info(path)
-        except ValueError as exc:
-            job["status"] = "failed"
-            job["stage"] = "failed"
-            job["error"] = str(exc)
-            job["finished_at"] = time.time()
-            save_job(job)
-            return
-        if duration > MAX_DURATION_S:
-            job["status"] = "failed"
-            job["stage"] = "failed"
-            job["error"] = (f"Video is {duration / 60:.0f} minutes — the limit here is "
-                            f"{MAX_DURATION_S // 60} minutes.")
-            job["finished_at"] = time.time()
-            save_job(job)
-            return
-        if not has_audio:
-            job["status"] = "failed"
-            job["stage"] = "failed"
-            job["error"] = ("This video has no audio track, so moments cannot be picked by speech. "
-                            "Upload a file with audio instead.")
-            job["finished_at"] = time.time()
-            save_job(job)
-            return
-        job["duration"] = round(duration, 1)
-        job["width"] = width
-        job["height"] = height
-        job["has_audio"] = has_audio
-        save_job(job)
-
     source = jdir / job["source_name"]
+    settings = job["settings"]
 
     job["status"] = "processing"
     job["stage"] = "starting"
@@ -416,6 +304,7 @@ def worker():
 
 threading.Thread(target=worker, daemon=True).start()
 
+
 # ---------------------------------------------------------------- HTML
 
 CSS = """
@@ -512,23 +401,6 @@ is guaranteed to earn or go viral.</div>
 </form>
 </div>
 <div class='card'>
-<h2 style='margin-top:0'>Or paste a YouTube link</h2>
-<div class='note'><b>Only paste videos you own or have permission to clip.</b>
-The video is downloaded first (same {MAX_DURATION_S // 60}-minute limit), then clipped the same way.</div>
-<form action='/from-url' method='post'>
-<label>YouTube video link (a finished video or Short — not a live stream)</label>
-<input type='text' name='url' placeholder='https://www.youtube.com/watch?v=...' required>
-<label>How many clips? (1–5)</label>
-<input type='number' name='count' value='2' min='1' max='5' required>
-<label>Clip length</label>
-<select name='length'><option value='15'>15 seconds</option>
-<option value='30' selected>30 seconds</option><option value='60'>60 seconds</option></select>
-<label>Keywords to hunt for (optional, comma-separated)</label>
-<input type='text' name='keywords' placeholder='leave empty to auto-pick the liveliest moments'>
-<br><br><button type='submit'>Download &amp; make clips</button>
-</form>
-</div>
-<div class='card'>
 <h2 style='margin-top:0'>Your jobs</h2>
 <table><tr><th>Video</th><th>Started</th><th>Status</th><th></th></tr>{rows}</table>
 <p class='muted'>Files are kept on this machine until you delete them
@@ -537,6 +409,7 @@ this through a shared link, anyone with the link can upload.</p>
 </div>
 """
     return page(body)
+
 
 @app.post("/upload")
 async def upload(video: UploadFile = File(...), count: int = Form(2),
@@ -627,67 +500,10 @@ async def upload(video: UploadFile = File(...), count: int = Form(2),
     return RedirectResponse(url=f"/jobs/{job_id}", status_code=303)
 
 
-@app.post("/from-url")
-async def from_url(url: str = Form(""), count: int = Form(2),
-                   length: int = Form(30), keywords: str = Form("")):
-    url = (url or "").strip()
-    parsed = urlparse(url)
-    host = parsed.netloc.lower()
-    if parsed.scheme not in ("http", "https") or host not in YOUTUBE_HOSTS:
-        return RedirectResponse(url="/?error=" + _q(
-            "That does not look like a YouTube video link. Paste a youtube.com or youtu.be link."),
-            status_code=303)
-    if count < 1 or count > 5:
-        return RedirectResponse(url="/?error=" + _q("Number of clips must be 1–5."),
-                                status_code=303)
-    if length not in (15, 30, 60):
-        return RedirectResponse(url="/?error=" + _q("Clip length must be 15, 30 or 60 seconds."),
-                                status_code=303)
-    try:
-        title, duration = youtube_video_info(url)
-    except ValueError as exc:
-        return RedirectResponse(url="/?error=" + _q(str(exc)), status_code=303)
-    except subprocess.TimeoutExpired:
-        return RedirectResponse(url="/?error=" + _q(
-            "YouTube took too long to answer — try the link again, or upload the file instead."),
-            status_code=303)
-    if duration < MIN_DURATION_S:
-        return RedirectResponse(url="/?error=" + _q(
-            f"That video is only {duration:.0f} seconds — it must be at least {MIN_DURATION_S} seconds."),
-            status_code=303)
-    if duration > MAX_DURATION_S:
-        return RedirectResponse(url="/?error=" + _q(
-            f"That video is {duration / 60:.0f} minutes — the limit here is {MAX_DURATION_S // 60} minutes."),
-            status_code=303)
-
-    job_id = uuid.uuid4().hex[:12]
-    jdir = job_dir(job_id)
-    jdir.mkdir(parents=True, exist_ok=True)
-    job = {
-        "id": job_id,
-        "filename": title,
-        "source_name": "",
-        "source_url": url,
-        "size_mb": 0,
-        "duration": round(duration, 1),
-        "width": 0, "height": 0, "has_audio": True,
-        "settings": {"count": count, "length": length,
-                     "keywords": keywords.strip(), "ranges": [],
-                     "hook": ""},
-        "status": "queued", "stage": "waiting in queue",
-        "log": [f"Link added: {title} ({duration:.0f}s). Downloading the video first..."],
-        "error": "", "clips": [],
-        "created_at": time.time(), "started_at": None, "finished_at": None,
-    }
-    save_job(job)
-    with _queue_lock:
-        _queue.append(job_id)
-    return RedirectResponse(url=f"/jobs/{job_id}", status_code=303)
-
-
 def _q(s):
     from urllib.parse import quote
     return quote(s)
+
 
 @app.get("/jobs/{job_id}", response_class=HTMLResponse)
 def job_page(job_id: str):
