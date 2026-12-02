@@ -13,17 +13,17 @@ Run it with the venv python:
 
 Examples:
     # Two 15-second clips, auto-picked, from your own video:
-    ~/workspace/.venv-yt-dlp/bin/python clip.py \\
-        --file ~/workspace/your_files/amjad-earns-online/day4-first-online-client.mp4 \\
+    ~/workspace/.venv-yt-dlp/bin/python clip.py \
+        --file ~/workspace/your_files/amjad-earns-online/day4-first-online-client.mp4 \
         --out clips-day4 --count 2 --length 15
 
     # From a public URL, picking moments that mention "client" or "first":
-    ~/workspace/.venv-yt-dlp/bin/python clip.py \\
-        --url https://www.youtube.com/watch?v=VIDEO_ID \\
+    ~/workspace/.venv-yt-dlp/bin/python clip.py \
+        --url https://www.youtube.com/watch?v=VIDEO_ID \
         --out clips --keywords "client,first" --count 3 --length 30
 
     # Exact ranges you choose yourself (start end, seconds):
-    ~/workspace/.venv-yt-dlp/bin/python clip.py \\
+    ~/workspace/.venv-yt-dlp/bin/python clip.py \
         --file video.mp4 --out clips --range 10 40 --range 65 95
 
 Rules (see README.md): clip only videos you own or footage a campaign
@@ -36,10 +36,21 @@ import csv
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 
-YT_DLP = os.path.expanduser("~/workspace/.venv-yt-dlp/bin/yt-dlp")
+
+def _find_yt_dlp():
+    """yt-dlp binary: pip install on PATH (container) or the venv (local)."""
+    for cand in (shutil.which("yt-dlp"),
+                 os.path.expanduser("~/workspace/.venv-yt-dlp/bin/yt-dlp")):
+        if cand and os.path.isfile(cand) and os.access(cand, os.X_OK):
+            return cand
+    return "yt-dlp"
+
+
+YT_DLP = _find_yt_dlp()
 FONT_BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 
 MIN_CLIP = 15
@@ -71,8 +82,9 @@ def download(url, outdir):
     """Download a public video with yt-dlp. Returns the local file path."""
     os.makedirs(outdir, exist_ok=True)
     tmpl = os.path.join(outdir, "source.%(ext)s")
-    run([YT_DLP, "--no-check-certificates", "-f",
-         "bv*[height<=1080]+ba/b[height<=1080]",
+    run([YT_DLP, "--no-check-certificates", "--no-playlist",
+         "--extractor-args", "youtube:player_client=android",
+         "-f", "bv*[height<=1080]+ba/b[height<=1080]",
          "-o", tmpl, url])
     for name in sorted(os.listdir(outdir)):
         if name.startswith("source."):
@@ -112,7 +124,6 @@ def transcribe(video, model, workdir):
     with open(os.path.join(workdir, "transcript.json"), "w") as f:
         json.dump({"segments": segs, "words": words}, f, indent=1)
     return words, segs
-
 
 def words_to_ass(words, start, end):
     """Build ASS text for words inside [start, end), times relative to start.
@@ -316,7 +327,6 @@ def has_videodb_key():
                     if line.strip().startswith("VIDEO_DB_API_KEY=") and len(line.strip()) > 20:
                         return True
     return False
-
 
 def main():
     ap = argparse.ArgumentParser(
